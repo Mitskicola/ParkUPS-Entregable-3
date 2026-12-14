@@ -1,0 +1,108 @@
+
+services:
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - datos_parkups:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - red_parkups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  central:
+    build:
+      context: .
+      dockerfile: central/Dockerfile
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      CENTRAL_PORT_EVENTOS: 5000
+      CENTRAL_PORT_ADMIN: 5001
+      CENTRAL_PORT_UDP: 6000
+      PERDIDA: ${PERDIDA:-0.0}
+    ports:
+      - "5001:5001/tcp"
+      - "6000:6000/udp"
+    expose:
+      - "5000"
+    networks:
+      - red_parkups
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; s=socket.create_connection(('127.0.0.1',5000),3); s.close()"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  garita:
+    build:
+      context: .
+      dockerfile: garita/Dockerfile
+    environment:
+      CENTRAL_HOST: central
+      CENTRAL_PORT_EVENTOS: 5000
+      CENTRAL_PORT_UDP: 6000
+      GARITA_ZONA: ${GARITA_ZONA:-A}
+      GARITA_TASA: ${GARITA_TASA:-5}
+    networks:
+      - red_parkups
+    depends_on:
+      central:
+        condition: service_healthy
+    restart: unless-stopped
+
+  panel:
+    build:
+      context: .
+      dockerfile: panel/Dockerfile
+    environment:
+      CENTRAL_HOST: central
+      CENTRAL_PORT_UDP: 6000
+    networks:
+      - red_parkups
+    depends_on:
+      central:
+        condition: service_healthy
+    restart: unless-stopped
+
+  admin:
+    build:
+      context: .
+      dockerfile: admin/Dockerfile
+    environment:
+      CENTRAL_HOST: central
+      CENTRAL_PORT_ADMIN: 5001
+    networks:
+      - red_parkups
+    profiles:
+      - herramientas
+    depends_on:
+      central:
+        condition: service_healthy
+
+volumes:
+  datos_parkups:
+
+networks:
+  red_parkups:
+    driver: bridge

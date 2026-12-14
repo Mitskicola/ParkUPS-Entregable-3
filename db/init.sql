@@ -1,0 +1,14 @@
+
+CREATE TABLE IF NOT EXISTS eventos (
+    id SERIAL PRIMARY KEY,
+    placa VARCHAR(20) NOT NULL,
+    evento VARCHAR(20) NOT NULL,
+    zona VARCHAR(10) NOT NULL,
+    garita VARCHAR(50),
+    resultado VARCHAR(10) NOT NULL,
+    motivo TEXT,
+    fecha TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_eventos_fecha
+ON eventos(fecha DESC);
